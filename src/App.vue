@@ -1,54 +1,76 @@
 <script>
+import { getToday, fillMissingDates } from "./utils/date";
+import HabitList from "./components/Habit/HabitList.vue";
+import HabitForm from "./components/Habit/HabitForm.vue";
 export default {
+  components: { HabitList, HabitForm },
   data() {
     return {
       habits: [],
       saveTimer: null,
+      isFormOpen: false,
+      formState: "", //add || edit
+      editTarget: null, //要編輯的習慣的值
     };
   },
   methods: {
-    //補齊沒登入時漏的天數
-    fillMissingDates(habit) {
-      const start = new Date(habit.createdAt);
-      const today = new Date();
-
-      for (let d = new Date(start); d <= today; d.setDate(d.getDate() + 1)) {
-        const dateStr = d.toLocaleDateString("sv-SE");
-
-        if (!(dateStr in habit.records)) {
-          habit.records[dateStr] = false;
-        }
+    //開HabitForm
+    openAddForm() {
+      this.isFormOpen = true;
+      this.formState = "add";
+      this.editTarget = null;
+    },
+    openEditForm(habit) {
+      this.isFormOpen = true;
+      this.formState = "edit";
+      this.editTarget = { ...habit }; //原資料habit是個物件，為避免直接改到原habit，所以拷貝
+    },
+    //
+    handleSubmit(newVal) {
+      if (this.formState == "add") {
+        this.addHabit(newVal);
+      } else {
+        this.editHabit(newVal);
       }
     },
     //新增習慣
-    addHabit() {
-      if (!this.$refs.addHabitValue.value) {
-        console.log("請輸入習慣"); //防呆設計
-        return;
-      } else {
-        const addHabitValue = this.$refs.addHabitValue.value;
-        const today = new Date().toLocaleDateString("sv-SE");
-        const newHabit = {
-          id: Date.now(),
-          name: addHabitValue,
-          createdAt: today,
-          records: { [today]: false },
-        };
-        this.habits.push(newHabit);
-        this.$refs.addHabitValue.value = "";
-        console.log(this.habits);
+    addHabit(newval) {
+      const today = new Date().toLocaleDateString("sv-SE");
+      const newHabit = {
+        id: Date.now(),
+        name: newval,
+        createdAt: today,
+        records: { [today]: false },
+      };
+      this.habits.push(newHabit);
+      console.log(this.habits);
+    },
+    //編輯習慣
+    editHabit(newVal) {
+      const target = this.habits.find((h) => h.id === this.editTarget.id);
+
+      if (target) {
+        target.name = newVal;
       }
     },
     //刪除習慣
     deleteHabit(id) {
       this.habits = this.habits.filter((habit) => habit.id !== id);
     },
+
     //切換完成&未完成狀態
-    toggleRecord(habit, date) {
-      habit.records[date] = !habit.records[date];
+    toggleRecord(habit) {
+      habit.records[this.today] = !habit.records[this.today];
+    },
+    openForm(habit) {
+      this.editTarget = habit;
     },
   },
-  computed: {},
+  computed: {
+    today() {
+      return getToday();
+    },
+  },
   watch: {
     habits: {
       //監聽habits變更(因為habits是物件，所以需要深層監聽)
@@ -81,7 +103,7 @@ export default {
         },
       },
     ];
-    this.habits.forEach((h) => this.fillMissingDates(h));
+    this.habits.forEach((habit) => fillMissingDates(habit));
     console.log(this.habits[0].records);
 
     //從localStorage裡拿出habits的資料，放入this.habits
@@ -90,28 +112,27 @@ export default {
       this.habits = JSON.parse(saveHabits);
     }
     //啟用fillMissingDates，補齊habits.records
-    this.habits.forEach((habit) => this.fillMissingDates(habit));
+    this.habits.forEach((habit) => fillMissingDates(habit));
   },
 };
 </script>
 
 <template>
-  <form class="addHabits">
-    <label for="addHabit">請輸入習慣</label>
-    <input id="addHabit" type="text" ref="addHabitValue" />
-    <button type="button" @click="addHabit()">新增習慣</button>
-  </form>
-  <div class="showHabits" v-for="(habit, key) in habits" :key="habit.id">
-    <p>{{ habit.name }}</p>
-    <button
-      type="button"
-      v-for="(value, date) in habit.records"
-      @click="toggleRecord(habit, date)"
-    >
-      {{ value ? "已完成" : "未完成" }}
-    </button>
-    <button type="button" @click="deleteHabit(habit.id)">刪除</button>
-  </div>
+  <button type="button" @click="openAddForm()">新增習慣</button>
+  <HabitForm
+    :isOpen="isFormOpen"
+    :state="formState"
+    :defaultVal="editTarget ? editTarget.name : ''"
+    @close="isFormOpen = false"
+    @submittedVal="handleSubmit"
+  />
+  <HabitList
+    :habits="habits"
+    :today="today"
+    @toggle="toggleRecord"
+    @openForm="openEditForm"
+    @delete="deleteHabit"
+  />
 </template>
 
 <style lang="scss"></style>
